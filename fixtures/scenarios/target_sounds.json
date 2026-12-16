@@ -1,0 +1,31 @@
+{
+  "description": "Each track entering the watch radius beeps once with its group's pattern; a track back within 10 minutes and advisories stay silent; the most dangerous of several new tracks decides the sound.",
+  "start": "2026-11-14T19:00:00Z",
+  "home": [50.4501, 30.5234],
+  "map_radius_km": 30,
+  "watch_radius_km": 25,
+  "steps": [
+    {"at": 0, "phase": "quiet", "label": "nothing-near",
+     "expect": {"panel": "clock", "banner": "none", "sound": "none", "markers_max": 0}},
+    {"at": 10, "phase": "target_drone", "label": "drone-arrives", "run_ms": 600,
+     "expect": {"panel": "map", "banner": "none", "sound": "near_drone", "buzzer_hz_seen": 2200,
+                "markers_min": 1, "markers_max": 1}},
+    {"at": 20, "phase": "target_drone", "label": "drone-stays",
+     "expect": {"panel": "map", "sound": "none", "buzzer_off": true}},
+    {"at": 30, "phase": "quiet", "label": "drone-leaves",
+     "expect": {"panel": "clock", "sound": "none"}},
+    {"at": 40, "phase": "target_drone", "label": "drone-returns",
+     "expect": {"panel": "map", "sound": "none", "buzzer_hz_absent": 2200}},
+    {"at": 50, "phase": "target_mixed", "label": "ballistic-and-kab", "run_ms": 1200,
+     "expect": {"panel": "map", "sound": "near_ballistic", "buzzer_hz_seen": 3000, "buzzer_hz_absent": 1800,
+                "markers_min": 3, "markers_max": 3}},
+    {"at": 60, "phase": "target_missile", "label": "missile-arrives", "run_ms": 1000,
+     "expect": {"panel": "map", "sound": "near_missile", "buzzer_hz_seen": 1500, "markers_min": 2,
+                "markers_max": 2}},
+    {"at": 70, "phase": "target_aircraft", "label": "aircraft-arrives", "run_ms": 700,
+     "expect": {"panel": "map", "sound": "near_kab", "buzzer_hz_seen": 1800, "markers_min": 2,
+                "markers_max": 2}},
+    {"at": 80, "phase": "advisory_only", "label": "advisory-only",
+     "expect": {"panel": "clock", "banner": "none", "sound": "none", "buzzer_off": true}}
+  ]
+}

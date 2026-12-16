@@ -15,7 +15,7 @@
       "expect": {
         "panel": "map",
         "banner": "none",
-        "sound": "none",
+        "sound": "near_missile",
         "basemap": true,
         "markers_min": 2,
         "markers_max": 2

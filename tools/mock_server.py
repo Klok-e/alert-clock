@@ -99,6 +99,13 @@ NEAR_DRONES = [
 ]
 
 
+TARGET_DRONE = track("target_drone", "uav", 30, 12, heading=90, speed=0)
+TARGET_KAB = track("target_kab", "kab", 120, 15, heading=200, speed=0)
+TARGET_BALLISTIC = track("target_ballistic", "ballistic", 250, 8, heading=60, speed=0)
+TARGET_MISSILE = track("target_missile", "missile", 320, 20, heading=140, speed=0)
+TARGET_AIRCRAFT = track("target_aircraft", "mig31k", 180, 22, heading=0, speed=0)
+
+
 def entry(key, name, oblast, level="red"):
     item = {"key": key, "name": name, "oblast": oblast, "since": "2026-11-14T18:50:00.123456Z"}
     if level is not None:
@@ -159,6 +166,12 @@ PHASES = {
     "alert_red": {"threats": far_tracks(12) + NEAR_DRONES
                   + [track("missile_1", "missile", 120, 28, heading=toward_home(120), speed=800)],
                   "alerts": {"raions": [], "oblasts": [FAR_ALERT, KYIV_CITY("red")]}},
+    # Target sounds: tracks enter the watch radius one group at a time.
+    "target_drone": {"threats": far_tracks(12) + [TARGET_DRONE], "alerts": QUIET_ALERTS},
+    "target_mixed": {"threats": far_tracks(12) + [TARGET_DRONE, TARGET_KAB, TARGET_BALLISTIC],
+                     "alerts": QUIET_ALERTS},
+    "target_missile": {"threats": far_tracks(12) + [TARGET_DRONE, TARGET_MISSILE], "alerts": QUIET_ALERTS},
+    "target_aircraft": {"threats": far_tracks(12) + [TARGET_DRONE, TARGET_AIRCRAFT], "alerts": QUIET_ALERTS},
     "advisory_only": {"threats": [track("advisory_2", "mig31k", 45, 10, heading=200, advisory=True)],
                       "alerts": QUIET_ALERTS},
     "big_feed": {"threats": far_tracks(800) + NEAR_DRONES[:2],

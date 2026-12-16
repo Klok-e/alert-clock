@@ -1,5 +1,5 @@
 import mock_server
-from alert_gateway import tracks, geo
+from alert_gateway import tracks, geo, wire
 
 
 def area_only(track_id, region, region_key):
@@ -19,6 +19,31 @@ def test_area_only_tracks_count_for_the_home_oblast_by_key_or_name():
 
     assert picture.area_only_in_region == 2
     assert picture.markers == []  # no position to draw
+
+
+def test_near_list_names_the_tracks_that_count_in_watch_nearest_first():
+    # The clock beeps for IDs it has not seen near; the list must hold exactly what
+    # threats_in_watch counts, stale tracks included and advisories never.
+    feed = [tracks.parse_track(raw) for raw in [
+        mock_server.track("far", "uav", 0, 40, heading=90, speed=0),
+        mock_server.track("advisory", "mig31k", 90, 3, heading=90, speed=0, advisory=True),
+        mock_server.track("stale", "kab", 180, 9, heading=90, speed=0, status="stale"),
+        mock_server.track("ballistic", "ballistic", 270, 4, heading=90, speed=0),
+    ] + [mock_server.track(f"swarm_{i}", "uav", i * 30, 15 + i, heading=90, speed=0) for i in range(8)]]
+    feed.append(area_only("area", "Київська область", "київська"))
+    picture = tracks.build(feed, mock_server.HOME, 30, 25, mock_server.OBSERVED_UNIX, "київська",
+                           ("Київська область",))
+
+    assert picture.threats_in_watch == 10
+    assert picture.near == [(wire.track_id_hash(i), wire.KINDS.index(k)) for i, k in
+                            [("ballistic", "ballistic"), ("stale", "kab")] + [(f"swarm_{i}", "uav") for i in range(6)]]
+    assert wire.track_id_hash("ballistic") == wire.track_id_hash("ballistic") != wire.track_id_hash("stale")
+
+
+def test_near_list_survives_the_wire():
+    snapshot = wire.Snapshot(threats_in_watch=2, near=[(0xBEEF, 4), (1, 0)])
+    decoded = wire.decode_snapshot(wire.encode_snapshot(snapshot, 7, bytes(32)), bytes(32), 7)
+    assert decoded.near == [(0xBEEF, 4), (1, 0)]
 
 
 def test_motion_requires_active_confirmed_velocity_and_never_uses_updated_at():

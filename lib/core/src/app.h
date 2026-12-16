@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "alerts.h"
+#include "arrivals.h"
 #include "button.h"
 #include "http.h"
 #include "screen.h"
@@ -64,8 +65,13 @@ struct Settings {
   uint32_t map_request_ms = 30000;  // how long a short press keeps the map up
 };
 
-enum class Sound : uint8_t { None, AlertRaised, AlertEscalated, AlertCleared };
+// Target sounds announce a newly near track, one per NearGroup, in the same order.
+enum class Sound : uint8_t {
+  None, AlertRaised, AlertEscalated, AlertCleared, NearDrone, NearKab, NearMissile, NearBallistic
+};
 const char* sound_name(Sound sound);
+inline bool is_target_sound(Sound sound) { return sound >= Sound::NearDrone; }
+Sound target_sound(NearGroup group);
 
 enum class FetchOutcome : uint8_t {
   None,
@@ -136,6 +142,11 @@ class App {
   const Basemap& basemap() const { return basemap_; }
   // Seconds since the last valid reply; kNever before the first.
   uint32_t since_valid_s();
+  // Near tracks remembered as announced.
+  size_t seen_near() const { return arrivals_.size(); }
+  // The target sound of the latest arrival (played or not) and its age; Sound::None and kNever before one.
+  Sound last_arrival() const { return last_arrival_; }
+  uint32_t last_arrival_age_s();
 
  private:
   enum class Request : uint8_t { Snapshot, Basemap };
@@ -146,6 +157,7 @@ class App {
   void finish(FetchOutcome outcome, uint32_t now);
 
   uint64_t advance_uptime();
+  uint32_t uptime_s() const { return static_cast<uint32_t>(uptime_ms_ / 1000); }
   bool snapshot_recent() const;
   void accept_snapshot();
 
@@ -178,7 +190,10 @@ class App {
   Snapshot snapshot_;
   Basemap basemap_;
   AlertTracker tracker_;
+  ArrivalTracker arrivals_;
   Sound pending_sound_ = Sound::None;
+  Sound last_arrival_ = Sound::None;
+  uint32_t last_arrival_s_ = 0;
   bool map_requested_ = false;
   uint32_t map_requested_at_ = 0;
   uint64_t uptime_ms_ = 0;

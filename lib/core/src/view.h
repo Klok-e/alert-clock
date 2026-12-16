@@ -18,6 +18,7 @@ struct ViewModel {
   bool time_valid = false;
   LocalTime local;
   bool threats_fresh = false;
+  bool targets_near = false;  // fresh tracks within the watch radius; target sounds need it
   uint32_t threats_age_s = kNever;  // since the gateway's threats source last had good data
   uint32_t alert_age_s = kNever;
   uint32_t alert_duration_s = kNever;  // shown only with a Yellow or Red banner

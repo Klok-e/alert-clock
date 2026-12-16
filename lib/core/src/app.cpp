@@ -70,8 +70,23 @@ const char* sound_name(Sound sound) {
       return "escalated";
     case Sound::AlertCleared:
       return "cleared";
+    case Sound::NearDrone:
+      return "near_drone";
+    case Sound::NearKab:
+      return "near_kab";
+    case Sound::NearMissile:
+      return "near_missile";
+    case Sound::NearBallistic:
+      return "near_ballistic";
   }
   return "none";
+}
+
+Sound target_sound(NearGroup group) {
+  return group == NearGroup::None
+      ? Sound::None
+      : static_cast<Sound>(static_cast<uint8_t>(Sound::NearDrone) + static_cast<uint8_t>(group) -
+                           static_cast<uint8_t>(NearGroup::Drone));
 }
 
 const char* fetch_outcome_name(FetchOutcome outcome) {
@@ -169,8 +184,13 @@ bool App::snapshot_recent() const {
   return status_.ever_valid && uptime_ms_ - valid_uptime_ms_ < settings_.silent_ms;
 }
 
+uint32_t App::last_arrival_age_s() {
+  return last_arrival_ == Sound::None ? kNever : uptime_s() - last_arrival_s_;
+}
+
 void App::tick() {
   advance_uptime();
+  arrivals_.forget(uptime_s());
   const uint32_t now = time_.millis();
   if (map_requested_ && now - map_requested_at_ >= settings_.map_request_ms) {
     map_requested_ = false;
@@ -212,6 +232,17 @@ void App::accept_snapshot() {
       break;
     case AlertChange::None:
       break;
+  }
+  if (!snapshot_.threats_stale) {
+    const Sound arrival = target_sound(arrivals_.update(snapshot_.near, uptime_s()));
+    if (arrival != Sound::None) {
+      last_arrival_ = arrival;
+      last_arrival_s_ = uptime_s();
+      // An alert sound wins; a more dangerous target replaces a target not yet taken.
+      if (pending_sound_ == Sound::None || (is_target_sound(pending_sound_) && arrival > pending_sound_)) {
+        pending_sound_ = arrival;
+      }
+    }
   }
   basemap_wanted_ = false;
   if (snapshot_.basemap_version == 0) {
@@ -403,6 +434,7 @@ void App::build_view(ViewModel& view) {
   view.panel = plan.panel;
   view.banner = plan.banner;
   view.threats_fresh = situation.threats_fresh;
+  view.targets_near = situation.threats_fresh && situation.threats_in_watch > 0;
   view.snapshot = &snapshot_;
   view.basemap = &basemap_;
 

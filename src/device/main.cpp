@@ -139,7 +139,7 @@ void setup() {
   display.fillScreen(0);
   gateway_store::begin();
   output_controller.configure(output_store::load(), millis());
-  output_controller.observe(false, 0, core::Banner::NoData, core::Sound::None, millis());
+  output_controller.observe(false, 0, core::Banner::NoData, false, core::Sound::None, millis());
   band.setBuffer(band_pixels, core::kScreenPx, ui::kBandHeight, 16);
 
   show_message(kConnecting, "");
@@ -188,7 +188,7 @@ void loop() {
   const uint32_t after = millis();
   output_controller.observe(view.time_valid,
       static_cast<uint16_t>(view.local.hour * 60 + view.local.minute),
-      view.banner, app.take_sound(), after);
+      view.banner, view.targets_near, app.take_sound(), after);
   if (after - last_frame_ms >= kFrameMs) {
     last_frame_ms = after;
     if (!notice_done && after - notice_from_ms >= kNoticeMs) {

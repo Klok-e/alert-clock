@@ -8,7 +8,7 @@
 #include "alerts.h"
 #include "sha256.h"
 
-// The gateway protocol, version 4: gateway/PROTOCOL.md.
+// The gateway protocol, version 5: gateway/PROTOCOL.md.
 namespace core {
 
 enum class ThreatKind : uint8_t { Uav, Recon, Fpv, Missile, Ballistic, Kab, Aircraft, Unknown };
@@ -22,6 +22,7 @@ struct ScreenPoint {
 constexpr size_t kMaxMarkers = 24;
 constexpr size_t kMaxTrail = 6;
 constexpr size_t kMaxRings = 3;
+constexpr size_t kMaxNear = 8;
 constexpr size_t kMaxSnapshotBytes = 1024;
 constexpr size_t kMaxBasemapBytes = 20480;
 constexpr int16_t kScreenPx = 240;
@@ -42,6 +43,12 @@ struct Marker {
   ScreenPoint trail[kMaxTrail];
 };
 
+// A track counted in threats_in_watch, tagged by a 16-bit hash of NEPTUN's id.
+struct NearTrack {
+  uint16_t id = 0;
+  ThreatKind kind = ThreatKind::Unknown;
+};
+
 struct Snapshot {
   AlertLevel alert_level = AlertLevel::Unknown;
   bool alerts_stale = true;
@@ -60,6 +67,7 @@ struct Snapshot {
   bool nearest_advisory = false;
   bool nearest_stale = false;
   etl::vector<Marker, kMaxMarkers> markers;  // nearest first
+  etl::vector<NearTrack, kMaxNear> near;     // nearest first
 };
 
 enum class WireResult : uint8_t { Ok, BadMac, WrongVersion, WrongType, WrongNonce, Malformed };

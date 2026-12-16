@@ -48,13 +48,28 @@ uint32_t duration(Sound sound) {
     case Sound::AlertRaised: return 1300;
     case Sound::AlertEscalated: return 1150;
     case Sound::AlertCleared: return 80;
+    case Sound::NearDrone: return 300;
+    case Sound::NearKab: return 520;
+    case Sound::NearMissile: return 850;
+    case Sound::NearBallistic: return 950;
     case Sound::None: return 0;
   }
   return 0;
 }
 uint16_t note(Sound sound, uint32_t elapsed) {
   if (elapsed >= duration(sound)) return 0;
-  if (sound == Sound::AlertCleared) return 1400;
+  switch (sound) {
+    case Sound::AlertCleared: return 1400;
+    case Sound::NearDrone: return elapsed % 200 < 100 ? 2200 : 0;
+    case Sound::NearKab: return elapsed % 200 < 120 ? 1800 : 0;
+    case Sound::NearMissile: {
+      // Two rising sweeps, 1,500 to 3,000 Hz in 100 Hz steps of 25 ms, 50 ms apart.
+      const uint32_t phase = elapsed % 450;
+      return phase < 400 ? static_cast<uint16_t>(1500 + phase / 25 * 100) : 0;
+    }
+    case Sound::NearBallistic: return elapsed % 100 < 50 ? 3000 : 0;
+    default: break;
+  }
   const uint32_t on = sound == Sound::AlertRaised ? 300 : 150;
   const uint32_t off = sound == Sound::AlertRaised ? 200 : 100;
   return elapsed % (on + off) < on ? 2730 : 0;
@@ -79,12 +94,16 @@ Sound preview_sound(PreviewTarget target) {
     case PreviewTarget::Raised: return Sound::AlertRaised;
     case PreviewTarget::Escalated: return Sound::AlertEscalated;
     case PreviewTarget::Cleared: return Sound::AlertCleared;
+    case PreviewTarget::NearDrone: return Sound::NearDrone;
+    case PreviewTarget::NearKab: return Sound::NearKab;
+    case PreviewTarget::NearMissile: return Sound::NearMissile;
+    case PreviewTarget::NearBallistic: return Sound::NearBallistic;
     default: return Sound::None;
   }
 }
 }
 bool valid_output_profile(const OutputProfile& p) {
-  return p.screen_percent <= 100 && p.led_percent <= 100 && p.sound_mask <= 7 &&
+  return p.screen_percent <= 100 && p.led_percent <= 100 && p.sound_mask <= 15 &&
          p.volume_percent >= 1 && p.volume_percent <= 100;
 }
 uint16_t buzzer_duty_permille(uint8_t volume) {
@@ -101,7 +120,8 @@ bool valid_output_settings(const OutputSettings& s) {
          s.night_start < 1440 && s.night_end < 1440 && s.night_start != s.night_end;
 }
 bool OutputController::allowed(Sound sound) const {
-  return sound != Sound::None && settings_.sound_on && (profile().sound_mask & (1U << (static_cast<unsigned>(sound) - 1))) != 0;
+  const unsigned bit = is_target_sound(sound) ? 3 : static_cast<unsigned>(sound) - 1;
+  return sound != Sound::None && settings_.sound_on && (profile().sound_mask & (1U << bit)) != 0;
 }
 bool OutputController::compatible(Sound sound) const {
   switch (sound) {
@@ -109,6 +129,10 @@ bool OutputController::compatible(Sound sound) const {
       return banner_ == Banner::Yellow || banner_ == Banner::Red;
     case Sound::AlertEscalated: return banner_ == Banner::Red;
     case Sound::AlertCleared: return banner_ == Banner::None || banner_ == Banner::Partial;
+    case Sound::NearDrone:
+    case Sound::NearKab:
+    case Sound::NearMissile:
+    case Sound::NearBallistic: return targets_near_;
     case Sound::None: return false;
   }
   return false;
@@ -130,9 +154,11 @@ void OutputController::start_sound(Sound sound, uint32_t now) {
   sound_ = sound;
   sound_at_ = now;
 }
-void OutputController::observe(bool valid, uint16_t minute, Banner banner, Sound event, uint32_t now) {
+void OutputController::observe(bool valid, uint16_t minute, Banner banner, bool targets_near, Sound event,
+                               uint32_t now) {
   time_valid_ = valid && minute < 1440;
   minute_ = minute;
+  targets_near_ = targets_near;
   if (banner != banner_) {
     if (colour(banner) == 0) {
       fade_rgb_ = live_rgb(now);
@@ -142,12 +168,22 @@ void OutputController::observe(bool valid, uint16_t minute, Banner banner, Sound
     led_at_ = now;
   }
   enforce_policy();
-  if (event != Sound::None) {
+  if (is_target_sound(event)) {
+    // Alert sounds win; a target sound interrupts or replaces only a less dangerous target sound.
+    Sound& current = preview_active_ ? pending_ : sound_;
+    if (allowed(event) && compatible(event) &&
+        (current == Sound::None || (is_target_sound(current) && event > current))) {
+      if (preview_active_) pending_ = event;
+      else start_sound(event, now);
+    }
+  } else if (event != Sound::None) {
     if ((event == Sound::AlertRaised || event == Sound::AlertEscalated) && compatible(event)) {
       animation_ = Animation::Pulses;
       led_at_ = now;
     }
-    pending_ = allowed(event) && compatible(event) ? event : Sound::None;
+    // The latest alert replaces a waiting one even when muted; a muted alert leaves a waiting target sound.
+    const bool playable = allowed(event) && compatible(event);
+    if (playable || !is_target_sound(pending_)) pending_ = playable ? event : Sound::None;
     if (!preview_active_) {
       if (pending_ != Sound::None) start_sound(pending_, now);
       pending_ = Sound::None;
@@ -167,7 +203,7 @@ bool OutputController::preview(const OutputProfile& p, PreviewTarget target, uin
   // A new preview replaces a running one; a live sound or a just-finished preview's pending
   // sound comes first.
   if (preview_yield_ || (sound_busy() && !preview_active_) || !valid_output_profile(p) ||
-      static_cast<unsigned>(target) > static_cast<unsigned>(PreviewTarget::Cleared)) return false;
+      static_cast<unsigned>(target) > static_cast<unsigned>(PreviewTarget::NearBallistic)) return false;
   // An LED preview replaced by a screen or sound preview fades back to the live colour.
   returning_ = preview_active_ && led_target(preview_target_) && !led_target(target);
   from_rgb_ = rgb_ == UINT32_MAX ? 0 : rgb_;

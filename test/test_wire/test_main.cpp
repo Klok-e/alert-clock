@@ -87,6 +87,14 @@ void test_snapshot_from_the_gateway_decodes_field_for_field() {
   TEST_ASSERT_TRUE(drone.advisory);
   TEST_ASSERT_EQUAL(40, drone.uncertainty_px);
   TEST_ASSERT_EQUAL(0, drone.trail_count);
+
+  TEST_ASSERT_EQUAL(3, static_cast<int>(s.near.size()));  // nearest first
+  TEST_ASSERT_EQUAL_HEX16(0xBEEF, s.near[0].id);
+  TEST_ASSERT_EQUAL_STRING("missile", threat_kind_name(s.near[0].kind));
+  TEST_ASSERT_EQUAL_HEX16(0x0102, s.near[1].id);
+  TEST_ASSERT_EQUAL_STRING("kab", threat_kind_name(s.near[1].kind));
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, s.near[2].id);
+  TEST_ASSERT_EQUAL_STRING("fpv", threat_kind_name(s.near[2].kind));
 }
 
 // Anyone on the LAN can answer the clock's requests. A forged, altered or replayed reply
@@ -120,6 +128,7 @@ void test_signed_snapshot_with_counts_that_disagree_with_its_length_is_malformed
   std::vector<uint8_t> message = bytes(fixtures::kSnapshot, sizeof(fixtures::kSnapshot));
   constexpr size_t kMarkerCount = 6 + 31 - 1;
   constexpr size_t kFirstTrailCount = 6 + 31 + 13;
+  const size_t near_count = message.size() - kSha256Bytes - 1 - 3 * 3;  // the fixture lists 3 near tracks
   Snapshot s;
   TEST_ASSERT_EQUAL(static_cast<int>(WireResult::Ok),
                     static_cast<int>(decode_snapshot(message.data(), message.size(), g_key, fixtures::kNonce, s)));
@@ -145,7 +154,10 @@ void test_signed_snapshot_with_counts_that_disagree_with_its_length_is_malformed
                            Edit{kMarkerCount, 3, "marker count exceeds available data"},
                            Edit{kMarkerCount, 200, "marker count exceeds fixed capacity"},
                            Edit{kFirstTrailCount, 6, "trail count exceeds available data"},
-                           Edit{kFirstTrailCount, 7, "trail count exceeds fixed capacity"}}) {
+                           Edit{kFirstTrailCount, 7, "trail count exceeds fixed capacity"},
+                           Edit{near_count, 2, "near count leaves trailing data"},
+                           Edit{near_count, 4, "near count exceeds available data"},
+                           Edit{near_count, 9, "near count exceeds fixed capacity"}}) {
     std::vector<uint8_t> edited = message;
     edited[edit.offset] = edit.value;
     resign(edited, g_key);

@@ -19,7 +19,7 @@ HG V3.2.2 firmware, which drives the panel with TFT_eSPI's `ST7789_2` setup.
 | No alert, nothing nearby | Clock, date and a card with the nearest track | off |
 | Alert in your raion (red / yellow; in Kyiv city, the city's alert) | Banner over the clock or map with how long the alert has lasted; beeps on change | red / amber |
 | Alert elsewhere in your oblast, or for the oblast without your raion (partial) | Banner only; leaving red or yellow for partial plays the all-clear chirp | off |
-| Tracks within the watch radius | Map: alerted raions and oblasts filled red or yellow, rivers, roads, towns, range rings, your location, tracks with heading arrows, trails of the last 15 min and uncertainty circles | — |
+| Tracks within the watch radius | Map: alerted raions and oblasts filled red or yellow, rivers, roads, towns, range rings, your location, tracks with heading arrows, trails of the last 15 min and uncertainty circles; each new track beeps once | — |
 | Gateway data older than 3 minutes, or no reply from the gateway for 60 s | "Немає даних" banner; never an all-clear | orange |
 
 At start-up the clock shows for 4 s that the source is unofficial and that official
@@ -63,11 +63,11 @@ upload and the debug service run, so a bad build can always be replaced over Wi-
 Open `/settings` on the clock and sign in as `admin` with the same password used for
 Wi-Fi setup and firmware uploads. A sound switch silences every automatic sound, day and
 night. Day and night each have screen brightness, LED intensity, buzzer volume (1–100%) and
-separate start, escalation and all-clear sound toggles. Volume shortens the buzzer's pulses
+separate start, escalation, all-clear and target-near sound toggles. Volume shortens the buzzer's pulses
 rather than changing its pitch; the piezo is loudest at 100%. LED intensity scales the status
 colours; 100% retains their normal intensity. The daily schedule uses Kyiv local time and can
 cross midnight. Its default is 23:00–10:00, with a 5% screen, 5% LED and silent automatic
-notifications at night; day defaults are 80%, 100% and all three sounds enabled. Sound is on
+notifications at night; day defaults are 80%, 100% and all four sounds enabled. Sound is on
 and both volumes are 100% by default.
 Before time sync, the clock uses the night profile, including startup messages.
 
@@ -83,7 +83,14 @@ a still-relevant, enabled pending sound. Previews are unavailable in safe mode.
 
 The LED pulses on alert start or escalation, then holds its status colour; it fades off on
 clear and double-flashes amber every five seconds for missing data. Raised and escalation
-sounds retain their distinct patterns; all-clear is a short 1,400 Hz chirp. `/debug/state`
+sounds retain their distinct patterns; all-clear is a short 1,400 Hz chirp.
+
+A track that enters the watch radius beeps once, whatever the alert level, with a pattern for
+its type: fast high beeps for ballistic missiles, rising sweeps for missiles, three low beeps
+for guided bombs and aircraft, and two short beeps for drones and unknown types. When several
+arrive together, the most dangerous type plays. A track that leaves and comes back within 10
+minutes stays quiet, and tracks already near when the clock starts beep once. Alert sounds
+take precedence, and advisories never beep. The LED does not react. `/debug/state`
 reports the intended output values as well as gateway health. Physical light and sound must
 be checked on the clock.
 

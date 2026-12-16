@@ -22,9 +22,11 @@ uint16_t crc16(const uint8_t* data, size_t length) {
   return crc;
 }
 // Version 2 adds a volume to each profile and the sound switch; version 1 records (18 bytes,
-// reserved byte 15, CRC at 16) still load with full volume and sound on.
+// reserved byte 15, CRC at 16) still load with full volume and sound on. Version 3 has the
+// version 2 layout and adds the target-near sound (mask bit 3); older records load with it on by
+// day and off at night, as the defaults have it.
 void encode(const core::OutputSettings& settings, uint8_t (&bytes)[kOutputBytes]) {
-  bytes[0] = 'O'; bytes[1] = 'U'; bytes[2] = 'T'; bytes[3] = '1'; bytes[4] = 2;
+  bytes[0] = 'O'; bytes[1] = 'U'; bytes[2] = 'T'; bytes[3] = '1'; bytes[4] = 3;
   bytes[5] = settings.day.screen_percent;
   bytes[6] = settings.day.led_percent;
   bytes[7] = settings.day.sound_mask;
@@ -47,7 +49,7 @@ bool decode(const uint8_t (&bytes)[kOutputBytes], core::OutputSettings& settings
   if (bytes[0] != 'O' || bytes[1] != 'U' || bytes[2] != 'T' || bytes[3] != '1' || bytes[15] != 0)
     return false;
   const uint8_t version = bytes[4];
-  const size_t crc_at = version == 1 ? 16 : version == 2 ? 19 : 0;
+  const size_t crc_at = version == 1 ? 16 : version == 2 || version == 3 ? 19 : 0;
   if (crc_at == 0 ||
       crc16(bytes, crc_at) != static_cast<uint16_t>(bytes[crc_at] | bytes[crc_at + 1] << 8)) return false;
   core::OutputSettings candidate;
@@ -55,11 +57,15 @@ bool decode(const uint8_t (&bytes)[kOutputBytes], core::OutputSettings& settings
   candidate.night = {bytes[8], bytes[9], bytes[10], 100};
   candidate.night_start = static_cast<uint16_t>(bytes[11] | bytes[12] << 8);
   candidate.night_end = static_cast<uint16_t>(bytes[13] | bytes[14] << 8);
-  if (version == 2) {
+  if (version >= 2) {
     if (bytes[18] > 1) return false;
     candidate.day.volume_percent = bytes[16];
     candidate.night.volume_percent = bytes[17];
     candidate.sound_on = bytes[18] == 1;
+  }
+  if (version < 3) {
+    if (candidate.day.sound_mask > 7 || candidate.night.sound_mask > 7) return false;
+    candidate.day.sound_mask |= 8;
   }
   if (!core::valid_output_settings(candidate)) return false;
   settings = candidate;

@@ -7,7 +7,7 @@ namespace core {
 struct OutputProfile {
   uint8_t screen_percent = 80;
   uint8_t led_percent = 100;
-  uint8_t sound_mask = 7;
+  uint8_t sound_mask = 15;  // bits: raised, escalated, cleared, target near
   uint8_t volume_percent = 100;  // 1-100; sets the buzzer duty cycle
 };
 struct OutputSettings {
@@ -24,7 +24,8 @@ bool valid_output_settings(const OutputSettings& settings);
 uint16_t buzzer_duty_permille(uint8_t volume_percent);
 
 enum class PreviewTarget : uint8_t {
-  Screen, LedYellow, LedRed, LedNoData, LedClear, Raised, Escalated, Cleared
+  Screen, LedYellow, LedRed, LedNoData, LedClear, Raised, Escalated, Cleared,
+  NearDrone, NearKab, NearMissile, NearBallistic
 };
 class OutputSink {
  public:
@@ -38,7 +39,8 @@ class OutputController {
  public:
   explicit OutputController(OutputSink& sink) : sink_(sink) {}
   void configure(const OutputSettings& settings, uint32_t now);
-  void observe(bool time_valid, uint16_t local_minute, Banner banner, Sound event, uint32_t now);
+  // `targets_near`: fresh tracks are within the watch radius (ViewModel::targets_near).
+  void observe(bool time_valid, uint16_t local_minute, Banner banner, bool targets_near, Sound event, uint32_t now);
   void update(uint32_t now);
   bool preview(const OutputProfile& profile, PreviewTarget target, uint32_t now);
   void gateway_advanced() { preview_yield_ = false; }
@@ -79,6 +81,7 @@ class OutputController {
   PreviewTarget preview_target_ = PreviewTarget::Screen;
   enum class Animation : uint8_t { Steady, Pulses, Clear } animation_ = Animation::Steady;
   bool time_valid_ = false;
+  bool targets_near_ = false;
   bool night_ = true;
   bool preview_active_ = false;
   bool preview_yield_ = false;

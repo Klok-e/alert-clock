@@ -31,7 +31,9 @@ def snapshot(basemap_version):
                         trail=[(160, 60), (150, 72), (140, 84)], anchor=(135, 90)),
             wire.Marker(-5, 250, -1, wire.KINDS.index("uav"), approximate=True, advisory=True,
                         uncertainty_px=40),
-        ])
+        ],
+        near=[(0xBEEF, wire.KINDS.index("missile")), (0x0102, wire.KINDS.index("kab")),
+              (0xFFFF, wire.KINDS.index("fpv"))])
 
 
 def basemap():

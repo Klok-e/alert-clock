@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from . import geo
-from .wire import KIND_UNKNOWN, KINDS, MAX_MARKERS, MAX_TRAIL, Marker
+from .wire import KIND_UNKNOWN, KINDS, MAX_MARKERS, MAX_NEAR, MAX_TRAIL, Marker, track_id_hash
 
 
 @dataclass(frozen=True)
@@ -123,6 +123,7 @@ class Picture:
     nearest_km: float | None = None
     nearest: Track | None = None
     markers: list[Marker] | None = None
+    near: list[tuple[int, int]] | None = None  # (id hash, kind) of the tracks in watch, nearest first
 
 
 def build(tracks: list[Track], home: tuple[float, float], map_radius_km: float, watch_radius_km: float,
@@ -131,6 +132,7 @@ def build(tracks: list[Track], home: tuple[float, float], map_radius_km: float, 
     keep_km = map_radius_km * KEEP_FACTOR
     picture = Picture(markers=[])
     candidates: list[tuple[float, Track, tuple[float, float]]] = []
+    in_watch: list[tuple[float, Track]] = []
     for track in tracks:
         if track.area_only:
             if (oblast_key and track.region_key == oblast_key) or (track.region and track.region in oblast_names):
@@ -140,8 +142,11 @@ def build(tracks: list[Track], home: tuple[float, float], map_radius_km: float, 
         distance = geo.distance_km(home, position)
         if not track.advisory and distance <= watch_radius_km:
             picture.threats_in_watch += 1
+            in_watch.append((distance, track))
         if distance <= keep_km:
             candidates.append((distance, track, position))
+    in_watch.sort(key=lambda c: c[0])
+    picture.near = [(track_id_hash(track.id), track.kind) for _, track in in_watch[:MAX_NEAR]]
     candidates.sort(key=lambda c: c[0])
     if candidates:
         picture.nearest_km, picture.nearest = candidates[0][0], candidates[0][1]

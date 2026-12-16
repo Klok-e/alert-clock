@@ -58,6 +58,8 @@ void test_version_1_record_loads_full_volume_and_volume_settings_persist() {
   TEST_ASSERT_EQUAL_UINT8(100,output_store::load().day.volume_percent);
   TEST_ASSERT_EQUAL_UINT8(100,output_store::load().night.volume_percent);
   TEST_ASSERT_TRUE(output_store::load().sound_on);
+  TEST_ASSERT_EQUAL_UINT8(15,output_store::load().day.sound_mask);
+  TEST_ASSERT_EQUAL_UINT8(0,output_store::load().night.sound_mask);
   core::OutputSettings settings; settings.day.volume_percent=25; settings.night.volume_percent=60;
   settings.sound_on=false;
   TEST_ASSERT_TRUE(output_store::save(settings));
@@ -68,8 +70,38 @@ void test_version_1_record_loads_full_volume_and_volume_settings_persist() {
   settings.day.volume_percent=0;
   TEST_ASSERT_FALSE(output_store::save(settings));
 }
+// Records from before the target-near sound get it by day only, like the defaults; a stored
+// choice for it survives a reload.
+void test_version_2_record_gains_the_target_sound_by_day_and_version_3_keeps_it() {
+  uint8_t v2[21]={'O','U','T','1',2, 80,100,3, 5,5,0, 0x64,0x05, 0x58,0x02, 0, 40,60,1, 0,0};
+  const uint16_t crc=crc16(v2,19);
+  v2[19]=static_cast<uint8_t>(crc); v2[20]=static_cast<uint8_t>(crc>>8);
+  for (size_t i=0; i<sizeof(v2); ++i) EEPROM.persisted[68+i]=v2[i];
+  gateway_store::begin();
+  TEST_ASSERT_EQUAL_UINT8(11,output_store::load().day.sound_mask);
+  TEST_ASSERT_EQUAL_UINT8(0,output_store::load().night.sound_mask);
+  TEST_ASSERT_EQUAL_UINT8(40,output_store::load().day.volume_percent);
+
+  v2[7]=8;  // bit 3 did not exist in version 2
+  const uint16_t bad=crc16(v2,19);
+  v2[19]=static_cast<uint8_t>(bad); v2[20]=static_cast<uint8_t>(bad>>8);
+  for (size_t i=0; i<sizeof(v2); ++i) EEPROM.persisted[68+i]=v2[i];
+  gateway_store::begin();
+  TEST_ASSERT_EQUAL_UINT8(80,output_store::load().day.screen_percent);
+  TEST_ASSERT_EQUAL_UINT8(100,output_store::load().day.volume_percent);
+
+  core::OutputSettings settings; settings.day.sound_mask=7; settings.night.sound_mask=8;
+  TEST_ASSERT_TRUE(output_store::save(settings));
+  TEST_ASSERT_EQUAL_UINT8(3,EEPROM.persisted[72]);
+  gateway_store::begin();
+  TEST_ASSERT_EQUAL_UINT8(7,output_store::load().day.sound_mask);
+  TEST_ASSERT_EQUAL_UINT8(8,output_store::load().night.sound_mask);
+  settings.day.sound_mask=16;
+  TEST_ASSERT_FALSE(output_store::save(settings));
+}
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_version_2_record_gains_the_target_sound_by_day_and_version_3_keeps_it);
   RUN_TEST(test_existing_gateway_survives_output_save_and_corruption_falls_back);
   RUN_TEST(test_failed_commits_restore_cache_and_staging_before_an_unrelated_save);
   RUN_TEST(test_version_1_record_loads_full_volume_and_volume_settings_persist);

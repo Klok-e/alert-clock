@@ -8,12 +8,13 @@ import struct
 import zlib
 from dataclasses import dataclass, field
 
-VERSION = 4
+VERSION = 5
 TYPE_SNAPSHOT = 1
 TYPE_BASEMAP = 2
 MAC_BYTES = 32
 MAX_MARKERS = 24
 MAX_TRAIL = 6
+MAX_NEAR = 8
 MAX_RINGS = 3
 MAX_BASEMAP_BYTES = 20480
 SCREEN = 240
@@ -61,6 +62,12 @@ class Snapshot:
     nearest_advisory: bool = False
     nearest_stale: bool = False
     markers: list[Marker] = field(default_factory=list)
+    near: list[tuple[int, int]] = field(default_factory=list)  # (id hash, kind) of tracks in watch, nearest first
+
+
+def track_id_hash(track_id: str) -> int:
+    """The 16-bit tag the clock tells near tracks apart by."""
+    return zlib.crc32(track_id.encode()) & 0xFFFF
 
 
 def sign(key: bytes, body: bytes) -> bytes:
@@ -113,6 +120,10 @@ def encode_snapshot(snapshot: Snapshot, nonce: int, key: bytes) -> bytes:
                            _clamp(m.uncertainty_px, 0, 255), len(trail))
         for x, y in trail:
             out += struct.pack("<hh", _i16(x), _i16(y))
+    near = snapshot.near[:MAX_NEAR]
+    out += struct.pack("<B", len(near))
+    for id_hash, kind in near:
+        out += struct.pack("<HB", id_hash & 0xFFFF, kind)
     return sign(key, bytes(out))
 
 
@@ -200,6 +211,10 @@ def decode_snapshot(message: bytes, key: bytes, nonce: int) -> Snapshot:
         position += 4 * trail_count
         s.markers.append(Marker(x, y, heading, k, bool(f & 1), bool(f & 2), bool(f & 4), unc, trail,
                                 (ax, ay) if f & 8 else None))
+    (near_count,) = struct.unpack_from("<B", body, position)
+    position += 1
+    s.near = [struct.unpack_from("<HB", body, position + 3 * i) for i in range(near_count)]
+    position += 3 * near_count
     if position != len(body):
         raise ValueError("length mismatch")
     return s

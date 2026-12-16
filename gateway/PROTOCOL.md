@@ -1,4 +1,4 @@
-# Clock ↔ gateway protocol, version 4
+# Clock ↔ gateway protocol, version 5
 
 Plain HTTP/1.0 on the gateway's port (default 8080). Every value is little-endian. Every reply
 body ends with a 32-byte HMAC-SHA256 over all bytes before it, keyed with the shared 32-byte
@@ -15,7 +15,7 @@ change to either side, rerun it (a pytest fails until you do).
 
 | Offset | Type | Field |
 | --- | --- | --- |
-| 0 | u8 | version = 4 |
+| 0 | u8 | version = 5 |
 | 1 | u8 | type: 1 snapshot, 2 basemap |
 | 2 | u32 | nonce, echoed from the request's `n` parameter (8 hex digits) |
 
@@ -38,6 +38,7 @@ change to either side, rerun it (a pytest fails until you do).
 | i16 | nearest track heading, degrees 0–359, −1 unknown |
 | u8 | nearest track flags: bit 0 advisory, bit 1 stale |
 | u8 | marker count (0–24), then the markers |
+| u8 | near count (0–8), then the near tracks |
 
 Marker: i16 x, i16 y (displayed screen pixels, home at 120, 120),
 i16 anchor x, i16 anchor y (reported position before prediction), i16 heading (−1 unknown), u8 kind,
@@ -47,10 +48,14 @@ The anchor equals the displayed position when there is no prediction.
 Reported trails end at the anchor; the segment from anchor to displayed position is estimated
 and drawn dashed only when the predicted flag is set.
 
+Near track: u16 id (the low 16 bits of the CRC-32 of NEPTUN's track `id` in UTF-8), u8 kind.
+The near tracks are the ones `threats_in_watch` counts, nearest first, at most 8.
+
 Kinds follow `core::ThreatKind`: 0 uav, 1 recon, 2 fpv, 3 missile, 4 ballistic, 5 kab,
 6 aircraft, 7 unknown.
 
-A snapshot with 24 markers of 6 trail points is 981 bytes (6 header + 31 fixed + 24 × 38 + 32 MAC); the clock's buffer is 1,024.
+A snapshot with 24 markers of 6 trail points and 8 near tracks is 1,006 bytes (6 header + 31 fixed
++ 24 × 38 + 1 + 8 × 3 + 32 MAC); the clock's buffer is 1,024.
 
 ## `GET /v1/basemap?n=<nonce>` → type 2
 

@@ -3,6 +3,6 @@
   "start": "2026-11-14T19:00:00Z",
   "home": [50.4501, 30.5234],
   "steps": [
-    {"at": 0, "phase": "big_feed", "expect": {"panel": "map", "banner": "red", "sound": "none", "markers_min": 2, "markers_max": 2}}
+    {"at": 0, "phase": "big_feed", "expect": {"panel": "map", "banner": "red", "sound": "near_drone", "markers_min": 2, "markers_max": 2}}
   ]
 }

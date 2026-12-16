@@ -218,6 +218,8 @@ void write_state(std::ofstream& out, int step, int64_t at, const std::string& la
   line["markers"] = s.markers.size();
   line["threats_in_watch"] = s.threats_in_watch;
   line["area_only_in_region"] = s.area_only_in_region;
+  line["near"] = s.near.size();
+  line["seen_near"] = app.seen_near();
   line["sound"] = core::sound_name(sound);
   line["outcome"] = core::fetch_outcome_name(app.status().last_outcome);
   line["rejection"] = core::wire_result_name(app.status().last_rejection);
@@ -334,7 +336,7 @@ int main(int argc, char** argv) {
     }
     app.build_view(view);
     outputs.observe(view.time_valid, static_cast<uint16_t>(view.local.hour * 60 + view.local.minute),
-                    view.banner, core::Sound::None, time.millis());
+                    view.banner, view.targets_near, core::Sound::None, time.millis());
     if (JsonObjectConst preview = entry["preview"].as<JsonObjectConst>(); !preview.isNull()) {
       core::OutputProfile draft = outputs.settings().day;
       draft.screen_percent = preview["screen_percent"] | draft.screen_percent;
@@ -343,7 +345,8 @@ int main(int argc, char** argv) {
       draft.volume_percent = preview["volume_percent"] | draft.volume_percent;
       const char* target = preview["target"] | "screen";
       const char* names[] = {"screen", "led_yellow", "led_red", "led_nodata",
-                             "led_clear", "raised", "escalated", "cleared"};
+                             "led_clear", "raised", "escalated", "cleared",
+                             "near_drone", "near_kab", "near_missile", "near_ballistic"};
       size_t selected = 0;
       while (selected < sizeof(names) / sizeof(names[0]) && std::strcmp(names[selected], target) != 0) ++selected;
       if (selected == sizeof(names) / sizeof(names[0]) ||
@@ -374,7 +377,7 @@ int main(int argc, char** argv) {
       if (event != core::Sound::None) sound = event;
       app.build_view(view);
       const uint16_t minute = static_cast<uint16_t>(view.local.hour * 60 + view.local.minute);
-      outputs.observe(view.time_valid, minute, view.banner, event, time.millis());
+      outputs.observe(view.time_valid, minute, view.banner, view.targets_near, event, time.millis());
       if (app.settled() && elapsed >= run_ms) break;
       if (elapsed >= 20000) {
         std::printf("FAIL step %d: asynchronous work did not settle within 20 seconds\n", step);

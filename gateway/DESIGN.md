@@ -93,7 +93,8 @@ REST at most once every 5 s and recommends the WebSocket stream for live use.
     whose `regionKey` equals the home oblast's key, or whose `region` equals the home oblast
     feature's `region` property (`name` for `м. київ`); the nearest-track fields describe the
     nearest non-`areaOnly` track within 1.5 × the map radius (advisory or not, with its
-    advisory flag);
+    advisory flag); the near list names the 8 nearest of the tracks `threats_in_watch` counts,
+    each as a 16-bit hash of its NEPTUN `id` and its kind, so the clock can tell a new one;
   - markers: non-`areaOnly` tracks are projected to signed 16-bit screen pixels; those more than
     24 px outside the screen are dropped; the 24 nearest of the rest are sent. Each carries
     up to 6 points sampled evenly by point order from NEPTUN's `trail` field within
@@ -122,8 +123,9 @@ pytest fails while that file is out of date with the encoder.
   basemap version; the map scale (`px_per_km`) and up to 3 ring radii in km; the counts and
   nearest-track fields (distance, kind, heading, advisory, stale); and up to 24 markers, each
   with x, y, heading, kind, flags (approximate, stale, advisory), uncertainty radius in pixels,
-  a reported-position anchor, a prediction flag, and up to 6 trail points. A whole reply is at
-  most 981 bytes and fits the clock's 1 KB buffer.
+  a reported-position anchor, a prediction flag, and up to 6 trail points; and the near list
+  (up to 8 id hashes and kinds). A whole reply is at most 1,006 bytes and fits the clock's 1 KB
+  buffer.
 - `GET /v1/basemap?n=<nonce>` returns the basemap message (header with version and palette, row
   table, rows, MAC), at most 20,480 bytes in all. The basemap version is the CRC-32 of the
   encoded rows and palette, so any content change, including a Pi restart or a late Overpass
@@ -193,7 +195,9 @@ pytest fails while that file is out of date with the encoder.
   `POST /debug/sources?gateway=host[:port]` points the clock at another gateway until reboot.
   `/debug/state` reports heap, the gateway source's last outcome, successes, failures, MAC or
   nonce rejections and seconds since the last valid reply, and the basemap version and
-  validity, and the alert duration shown.
+  validity, and the alert duration shown. Its `near` block holds the near list's length, the
+  tracks remembered as announced, and the group and age of the latest arrival (`none` and −1
+  before one), whether or not it was heard.
 - **Basemap diagnostics.** `/debug/state` keeps snapshot health under `gateway` and reports
   basemap transfer health separately under `basemap`: outcome, HTTP status, wire rejection,
   read termination (`none`, `closed`, `timeout` or `error`), expected and received body bytes,
@@ -202,10 +206,11 @@ pytest fails while that file is out of date with the encoder.
   successful retry. A failed map download leaves the map invalid until the next successful
   retry; the retry interval remains 30 seconds.
 - **Output profiles.** The clock owns a global sound switch, its day/night brightness, buzzer
-  volume, three sound toggles per profile and an editable daily Kyiv-time schedule. Volume
+  volume, four sound toggles per profile (alert start, escalation, all-clear, target near) and
+  an editable daily Kyiv-time schedule. Volume
   1–100% sets the buzzer's duty cycle (asin(v)/π, so the fundamental's amplitude follows v;
   100% is the 50% duty `tone()` used); sound off mutes automatic sounds, not previews.
-  Defaults are sound on, day screen 80%, LED 100%, all sounds, volume 100%; night
+  Defaults are sound on, day screen 80%, LED 100%, all four sounds, volume 100%; night
   23:00–10:00, screen/LED 5%, volume 100%, automatic sounds off. Until time sync it uses
   night settings. Automatic sounds disabled by a profile change stop rather than resume later.
 - **LED and sound playback.** One portable controller advances patterns from elapsed time
@@ -215,6 +220,17 @@ pytest fails while that file is out of date with the encoder.
   existing raised/escalation sound patterns remain, and clear is one 80 ms, 1,400 Hz chirp.
   Hardware writes are cached by value. Patterns also advance between the strips of a screen
   redraw (about 100 ms), so drawing does not stall them.
+- **Target sounds.** A snapshot with fresh threats announces every near-list id the clock has
+  not seen near in the last 10 minutes; the clock remembers 16 ids, forgetting the one longest
+  away first, and starts with none, so tracks already near at start-up are announced. Whatever
+  the alert level, one sound plays for the most dangerous new track's group: ballistic (3,000 Hz,
+  50/50 ms ×10), missile (two 1,500 → 3,000 Hz sweeps in 100 Hz steps of 25 ms, 50 ms apart),
+  KAB or aircraft (1,800 Hz, 120/80 ms ×3), drone, FPV, reconnaissance or unknown (2,200 Hz,
+  100/100 ms ×2). Alert sounds win: a target sound that arrives while an alert sound plays or
+  waits is dropped, and an alert sound replaces a target sound; a muted alert leaves a waiting
+  target sound in place. A target sound interrupts or
+  replaces only a less dangerous target sound, stops when no fresh track is near any more, and
+  leaves the LED alone. Advisories are never in the near list.
 - **Settings and previews.** Authenticated `GET /settings` serves the page,
   `GET /settings/state` reads settings/status, `POST /settings` saves, and
   `POST /settings/preview` auditions submitted draft values without saving. A new preview
@@ -227,9 +243,10 @@ pytest fails while that file is out of date with the encoder.
   Save commits before applying settings; an active preview keeps its captured values.
   Safe mode rejects previews.
 - **Storage.** The emulated EEPROM allocation is 89 bytes: gateway `GWY1` bytes 0–67 are
-  preserved, and an explicitly encoded 21-byte versioned/CRC-checked record (version 2) stores
+  preserved, and an explicitly encoded 21-byte versioned/CRC-checked record (version 3) stores
   output profiles, volumes, the sound switch and schedule. A version 1 record (18 bytes, no
-  volumes) still loads, with sound on and full volume. Missing or invalid output records use defaults without writing.
+  volumes) still loads, with sound on and full volume; version 2 has the version 3 layout without
+  the target-near toggle. Both load with that toggle on by day and off at night. Missing or invalid output records use defaults without writing.
   Failed commits leave live settings unchanged and restore staged bytes so a later unrelated
   save cannot commit a rejected change.
 - **Threat symbols.** The map and nearest-track card distinguish UAVs (delta wing), FPV

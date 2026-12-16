@@ -3,13 +3,14 @@
 namespace core {
 namespace {
 
-constexpr uint8_t kVersion = 4;
+constexpr uint8_t kVersion = 5;
 constexpr uint8_t kTypeSnapshot = 1;
 constexpr uint8_t kTypeBasemap = 2;
 constexpr size_t kHeaderBytes = 6;
 constexpr size_t kSnapshotFixedBytes = 31;
 constexpr size_t kMarkerBytes = 14;
 constexpr size_t kTrailPointBytes = 4;
+constexpr size_t kNearBytes = 3;
 constexpr size_t kBasemapFixedBytes = 4 + 32 + 2 * kScreenPx + 2;
 constexpr uint16_t kNoDistance = 0xFFFF;
 
@@ -83,7 +84,8 @@ WireResult authenticate_message(const uint8_t* body, size_t length, const Gatewa
   return WireResult::Ok;
 }
 
-bool validate_snapshot_layout(const uint8_t* body, size_t payload_length_without_mac, uint8_t& marker_count) {
+bool validate_snapshot_layout(const uint8_t* body, size_t payload_length_without_mac, uint8_t& marker_count,
+                              uint8_t& near_count) {
   Reader sizes(body, payload_length_without_mac);
   sizes.skip(kHeaderBytes + kSnapshotFixedBytes - 1);
   const uint8_t count = sizes.u8();
@@ -98,11 +100,17 @@ bool validate_snapshot_layout(const uint8_t* body, size_t payload_length_without
     }
     sizes.skip(trail * kTrailPointBytes);
   }
+  const uint8_t near = sizes.u8();
+  if (near > kMaxNear) {
+    return false;
+  }
+  sizes.skip(near * kNearBytes);
   if (sizes.failed || sizes.position() != payload_length_without_mac) {
     return false;
   }
 
   marker_count = count;
+  near_count = near;
   return true;
 }
 
@@ -191,7 +199,8 @@ WireResult decode_snapshot(const uint8_t* body, size_t length, const GatewayKey&
     return checked;
   }
   uint8_t marker_count = 0;
-  if (!validate_snapshot_layout(body, payload_length_without_mac, marker_count)) {
+  uint8_t near_count = 0;
+  if (!validate_snapshot_layout(body, payload_length_without_mac, marker_count, near_count)) {
     return WireResult::Malformed;
   }
 
@@ -246,6 +255,14 @@ WireResult decode_snapshot(const uint8_t* body, size_t length, const GatewayKey&
       m.trail[t].y = in.i16();
     }
     s.markers.push_back(m);
+  }
+  in.skip(1);
+  s.near.clear();
+  for (uint8_t i = 0; i < near_count; ++i) {
+    NearTrack t;
+    t.id = in.u16();
+    t.kind = kind_from(in.u8());
+    s.near.push_back(t);
   }
   return WireResult::Ok;
 }

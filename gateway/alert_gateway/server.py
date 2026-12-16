@@ -116,6 +116,7 @@ class Gateway:
         s.threats_in_watch = picture.threats_in_watch
         s.area_only_in_region = picture.area_only_in_region if self.home else 0
         s.markers = picture.markers or []
+        s.near = picture.near or []
         if picture.nearest is not None:
             s.nearest_km = picture.nearest_km
             s.nearest_kind = picture.nearest.kind

@@ -9,7 +9,7 @@ namespace {
 
 constexpr const char* kUser = "admin";
 constexpr uint32_t kRestartDelayMs = 1500;
-constexpr size_t kStateBytes = 1280;
+constexpr size_t kStateBytes = 1408;
 
 template <typename... Args>
 bool append_flash(char* out, size_t capacity, size_t& used, const char* format_flash, Args... args) {
@@ -62,12 +62,15 @@ const char kSettingsPage[] PROGMEM = R"HTML(<!doctype html><html lang="uk"><meta
 <script>
 const form = document.querySelector('#settings');
 const message = document.querySelector('#message');
-const sounds = [['raised', 'Початок тривоги', 1], ['escalated', 'Посилення тривоги', 2], ['cleared', 'Відбій', 4]];
+const sounds = [['raised', 'Початок тривоги', 1], ['escalated', 'Посилення тривоги', 2], ['cleared', 'Відбій', 4],
+  ['near', 'Ціль поруч', 8]];
 const targets = [
   ['screen', 'Яскравість екрана'],
   ['led_yellow', 'LED: загроза'], ['led_red', 'LED: тривога'],
   ['led_nodata', 'LED: немає даних'], ['led_clear', 'LED: відбій'],
-  ...sounds.map(([key, title]) => [key, 'Звук: ' + title])
+  ...sounds.slice(0, 3).map(([key, title]) => [key, 'Звук: ' + title]),
+  ['near_drone', 'Звук: ціль поруч — дрон'], ['near_kab', 'Звук: ціль поруч — КАБ/літак'],
+  ['near_missile', 'Звук: ціль поруч — ракета'], ['near_ballistic', 'Звук: ціль поруч — балістика']
 ];
 for (const [key, title] of [['day', 'День'], ['night', 'Ніч']]) {
   const fieldset = document.createElement('fieldset');
@@ -75,7 +78,7 @@ for (const [key, title] of [['day', 'День'], ['night', 'Ніч']]) {
     <label>Екран, % <input type="number" name="${key}_screen" min="0" max="100" required></label>
     <label>Інтенсивність LED, % <input type="number" name="${key}_led" min="0" max="100" required></label>
     <p>Звуковий сигнал під час:</p>
-    <small>Лише звук: екран і LED показують тривогу й відбій завжди.</small>`
+    <small>Лише звук: екран і LED показують тривогу й відбій завжди. «Ціль поруч» звучить, коли в радіусі спостереження зʼявляється нова ціль; звук залежить від типу цілі.</small>`
     + sounds.map(([sound, label]) => `<label><input type="checkbox" id="${key}_${sound}"> ${label}</label>`).join('')
     + `<label>Гучність сигналу, % <input type="number" name="${key}_volume" min="1" max="100" required></label>`
     + `<label>Перевірити <select id="${key}_target">`
@@ -209,12 +212,16 @@ bool parse_minute(const String& text, uint16_t& result) {
   return true;
 }
 
+// core::PreviewTarget names in enum order, each NUL-terminated, ending with an empty name.
+const char kPreviewTargets[] PROGMEM =
+    "screen\0led_yellow\0led_red\0led_nodata\0led_clear\0raised\0escalated\0cleared\0"
+    "near_drone\0near_kab\0near_missile\0near_ballistic\0";
+
 bool parse_target(const String& text, core::PreviewTarget& target) {
-  static const char* const names[] = {"screen", "led_yellow", "led_red", "led_nodata",
-                                     "led_clear", "raised", "escalated", "cleared"};
-  for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
-    if (text == names[i]) {
-      target = static_cast<core::PreviewTarget>(i);
+  uint8_t index = 0;
+  for (const char* name = kPreviewTargets; pgm_read_byte(name) != 0; name += strlen_P(name) + 1, ++index) {
+    if (strcmp_P(text.c_str(), name) == 0) {
+      target = static_cast<core::PreviewTarget>(index);
       return true;
     }
   }
@@ -393,8 +400,16 @@ void Service::send_state() {
                           static_cast<unsigned long>(basemap_status.successes),
                           static_cast<unsigned long>(basemap_status.failures));
   ok = ok && append_transfer(text, sizeof(text), used, basemap_status.last_failure);
+  static const char kNearFormat[] PROGMEM =
+      "}},\"near\":{\"tracks\":%u,\"seen\":%u,\"last_group\":\"%s\",\"last_age_s\":%ld";
+  const uint32_t arrival_age = app_.last_arrival_age_s();
+  // Target sound names are "near_" and the group.
+  const char* last_group = core::is_target_sound(app_.last_arrival()) ? core::sound_name(app_.last_arrival()) + 5 : "none";
+  ok = ok && append_flash(text, sizeof(text), used, kNearFormat, static_cast<unsigned>(snapshot.near.size()),
+                          static_cast<unsigned>(app_.seen_near()), last_group,
+                          arrival_age == core::kNever ? -1L : static_cast<long>(arrival_age));
   static const char kOutputsFormat[] PROGMEM =
-      "}},\"outputs\":{\"night\":%s,\"screen_percent\":%u,\"frequency_hz\":%u,\"volume_percent\":%u,"
+      "},\"outputs\":{\"night\":%s,\"screen_percent\":%u,\"frequency_hz\":%u,\"volume_percent\":%u,"
       "\"led_rgb\":%lu,\"preview_busy\":%s}}\n";
   ok = ok && append_flash(text, sizeof(text), used, kOutputsFormat, json_bool(outputs_.night()),
                           static_cast<unsigned>(outputs_.screen_percent()),
@@ -456,11 +471,11 @@ void Service::save_settings() {
   const bool valid = fields_match(names, sizeof(names) / sizeof(names[0])) &&
       parse_percent(server_.arg("day_screen"), 100, settings.day.screen_percent) &&
       parse_percent(server_.arg("day_led"), 100, settings.day.led_percent) &&
-      parse_percent(server_.arg("day_sounds"), 7, settings.day.sound_mask) &&
+      parse_percent(server_.arg("day_sounds"), 15, settings.day.sound_mask) &&
       parse_percent(server_.arg("day_volume"), 100, settings.day.volume_percent) &&
       parse_percent(server_.arg("night_screen"), 100, settings.night.screen_percent) &&
       parse_percent(server_.arg("night_led"), 100, settings.night.led_percent) &&
-      parse_percent(server_.arg("night_sounds"), 7, settings.night.sound_mask) &&
+      parse_percent(server_.arg("night_sounds"), 15, settings.night.sound_mask) &&
       parse_percent(server_.arg("night_volume"), 100, settings.night.volume_percent) &&
       parse_percent(server_.arg("sound_on"), 1, sound_on) &&
       parse_minute(server_.arg("night_start"), settings.night_start) &&
@@ -487,7 +502,7 @@ void Service::preview_settings() {
       (name == "day" || name == "night") && parse_target(server_.arg("target"), target) &&
       parse_percent(server_.arg("screen"), 100, profile.screen_percent) &&
       parse_percent(server_.arg("led"), 100, profile.led_percent) &&
-      parse_percent(server_.arg("sounds"), 7, profile.sound_mask) &&
+      parse_percent(server_.arg("sounds"), 15, profile.sound_mask) &&
       parse_percent(server_.arg("volume"), 100, profile.volume_percent);
   if (!valid) {
     server_.send(400, "text/plain", "invalid preview\n");
