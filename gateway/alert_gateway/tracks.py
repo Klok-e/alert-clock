@@ -27,6 +27,11 @@ PREDICTION_LIMITS = {
     "aircraft": PredictionLimits(360, 24),
     "unknown": PredictionLimits(360, 10),
 }
+# NEPTUN's map assumes these for a track with a heading and no velocity; 0 keeps it still.
+TYPICAL_SPEED_KMH = {
+    "uav": 150.0, "recon": 120.0, "fpv": 60.0, "missile": 400.0,
+    "ballistic": 0.0, "kab": 0.0, "aircraft": 0.0, "unknown": 80.0,
+}
 TRAIL_WINDOW_S = 900
 OFFSCREEN_MARGIN_PX = 24
 MAX_UNCERTAINTY_PX = 200
@@ -68,20 +73,46 @@ class Track:
     trail: list[tuple[float, float, float]]
 
 
-def parse_track(item: dict) -> Track | None:
-    """None for resolved or unusable entries."""
+@dataclass(frozen=True)
+class Report:
+    """A reported position and heading, and when NEPTUN first gave them.
+
+    NEPTUN renews confirmedAt and updatedAt when another source repeats a report, without moving
+    the position, so motion at an assumed speed starts from the first report.
+    """
+    place: tuple
+    since: float | None
+
+
+def next_report(previous: Report | None, item: dict) -> Report:
+    place = (item.get("lat"), item.get("lon"), item.get("heading"))
+    if previous is not None and previous.place == place and previous.since is not None:
+        return previous
+    return Report(place, parse_time(item.get("confirmedAt")) or parse_time(item.get("updatedAt")))
+
+
+def parse_track(item: dict, report: Report | None = None) -> Track | None:
+    """None for resolved or unusable entries. `report` defaults to one made from `item` alone."""
     if not isinstance(item, dict) or item.get("status") == "resolved":
         return None
     lat, lon = _number(item.get("lat")), _number(item.get("lon"))
     if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
         return None
-    kind_name = _KIND_ALIASES.get(item.get("type"), item.get("type"))
+    kind_name = str(item.get("type"))
+    kind_name = _KIND_ALIASES.get(kind_name, kind_name)
+    kind = KINDS.index(kind_name) if kind_name in KINDS else KIND_UNKNOWN
     velocity = item.get("velocity") if isinstance(item.get("velocity"), dict) else {}
-    bearing = _number(velocity.get("bearingDeg"))
-    confirmed = parse_time(item.get("confirmedAt"))
-    moving = item.get("status") == "active" and confirmed is not None and bearing is not None
-    heading = bearing if moving else _number(item.get("heading"))
-    speed = (_number(velocity.get("speedKmh")) or 0.0) if moving else 0.0
+    bearing, speed = _number(velocity.get("bearingDeg")), _number(velocity.get("speedKmh"))
+    observed = parse_time(item.get("confirmedAt"))
+    heading = _number(item.get("heading"))
+    if item.get("status") != "active":
+        speed = 0.0
+    elif bearing is not None and speed is not None and observed is not None:
+        heading = bearing
+    else:
+        if speed is None:
+            speed = TYPICAL_SPEED_KMH[KINDS[kind]]
+        observed = (report or next_report(None, item)).since
     trail = []
     for point in item.get("trail") or []:
         if isinstance(point, dict):
@@ -90,11 +121,11 @@ def parse_track(item: dict) -> Track | None:
                 trail.append((plat, plon, t))
     return Track(
         id=str(item.get("id", "")),
-        kind=KINDS.index(kind_name) if kind_name in KINDS else KIND_UNKNOWN,
+        kind=kind,
         lat=lat, lon=lon,
         heading=-1 if heading is None else round(heading % 360) % 360,
         speed_kmh=max(0.0, min(speed, 20000.0)),
-        observed=confirmed,
+        observed=observed,
         uncertainty_km=max(0.0, min(_number(item.get("uncertaintyKm")) or 0.0, 500.0)),
         approximate=item.get("positionQuality") == "approx",
         stale=item.get("status") == "stale",

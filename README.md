@@ -26,6 +26,11 @@ At start-up the clock shows for 4 s that the source is unofficial and that offic
 air-raid signals come first. Short button press: show the map for 30 s (press again to go
 back). Long press: poll the gateway now.
 
+NEPTUN's reports are minutes apart and carry no speed, so between them the gateway moves a track
+along its reported or guessed heading at a speed typical for its type. A dashed line joins the last
+reported position to this estimate; ballistic missiles, guided bombs, aircraft and tracks without a
+heading stay where they were reported.
+
 Track colours: amber drone (light amber FPV), cyan reconnaissance drone, red
 missile, magenta ballistic, yellow guided bomb, white aircraft, grey unknown, grey
 outline for observations that

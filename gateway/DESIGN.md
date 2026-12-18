@@ -84,10 +84,20 @@ REST at most once every 5 s and recommends the WebSocket stream for live use.
 - **Tracks** from `/api/v1/threats`:
   - tracks with status `resolved` are ignored everywhere;
   - each track's position is dead-reckoned to the reply time from its observed time along its
-    velocity bearing and speed, bounded by NEPTUN’s per-type time and distance caps;
+    bearing and speed, bounded by NEPTUN’s per-type time and distance caps;
     distances are from home to that position, and
-    counts, nearest and markers all use it. Prediction requires an active track, a readable
-    `confirmedAt`, and velocity bearing and speed; otherwise the reported coordinates stay fixed;
+    counts, nearest, the near list and markers all use it. Only active tracks move:
+    - with a velocity bearing and speed and a readable `confirmedAt`, they move from `confirmedAt`
+      at that velocity, as NEPTUN's SDK does;
+    - otherwise, with a `heading`, they move at the reported speed or, without one, at the speed
+      NEPTUN's own map assumes for the type: UAV 150 km/h, reconnaissance 120, FPV 60, missile
+      400, unknown 80; ballistic, KAB and aircraft stay still. The public feed sends no `velocity`
+      in practice, so this is the usual case. It includes headings NEPTUN marks as guessed
+      (`presumptiveCourse`), so both direction and speed can be estimates;
+    - that assumed motion starts at `confirmedAt`, or `updatedAt` without one, of the first report
+      with the track's current coordinates and heading. NEPTUN renews both times when another source
+      repeats a report, and starting from the renewed time would make the marker jump back;
+    - a track with neither stays at its reported coordinates;
   - counts cover every other track in the feed: `threats_in_watch` is non-advisory,
     non-`areaOnly` tracks within the watch radius; `area_only_in_region` is `areaOnly` tracks
     whose `regionKey` equals the home oblast's key, or whose `region` equals the home oblast

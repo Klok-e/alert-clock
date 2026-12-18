@@ -1,5 +1,5 @@
 {
-  "description": "Reported history remains distinct from capped prediction; missing velocity leaves markers stationary.",
+  "description": "Reported history remains distinct from capped prediction; a missing heading leaves markers stationary.",
   "start": "2026-11-14T19:00:00Z",
   "home": [
     50.4501,
@@ -10,7 +10,7 @@
   "steps": [
     {
       "at": 0,
-      "phase": "missing_speed",
+      "phase": "missing_heading",
       "label": "reported-only",
       "expect": {
         "panel": "map",
@@ -30,8 +30,8 @@
     },
     {
       "at": 30,
-      "phase": "missing_speed",
-      "label": "still-no-speed",
+      "phase": "missing_heading",
+      "label": "still-no-heading",
       "expect": {
         "panel": "map",
         "banner": "none",

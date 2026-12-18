@@ -19,6 +19,7 @@ from typing import Callable
 import aiohttp
 
 from .config import Config
+from .tracks import Report, next_report
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ class Neptun:
         self.clock = clock
         self.on_change = on_change
         self.threats: dict[str, dict] = {}
+        self.reports: dict[str, Report] = {}  # by track id, like threats
         self.alerts: dict = {"raions": [], "oblasts": []}
         self.sources = {name: SourceState() for name in SOURCES}
         self.oblasts_geojson: dict | None = None
@@ -108,6 +110,7 @@ class Neptun:
 
     def apply_threats(self, threats: list) -> None:
         self.threats = {str(t.get("id")): t for t in threats if isinstance(t, dict)}
+        self.reports = {i: next_report(self.reports.get(i), t) for i, t in self.threats.items()}
 
     def apply_alerts(self, alerts: object) -> None:
         self.alerts = parse_alerts(alerts)
@@ -123,10 +126,13 @@ class Neptun:
             self.apply_threats(data["threats"])
             self._good("threats")
         elif kind == "upsert" and isinstance(data, dict) and "id" in data:
-            self.threats[str(data["id"])] = data
+            track_id = str(data["id"])
+            self.threats[track_id] = data
+            self.reports[track_id] = next_report(self.reports.get(track_id), data)
             self._good("threats")
         elif kind == "remove" and isinstance(data, dict):
             self.threats.pop(str(data.get("id")), None)
+            self.reports.pop(str(data.get("id")), None)
             self._good("threats")
         elif kind == "alerts":
             try:

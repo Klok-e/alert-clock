@@ -109,7 +109,8 @@ class Gateway:
             px_per_km=self.px_per_km,
             rings_km=self.rings,
         )
-        parsed = [t for t in (tracks.parse_track(item) for item in self.neptun.threats.values()) if t]
+        parsed = [t for t in (tracks.parse_track(item, self.neptun.reports[track_id])
+                              for track_id, item in self.neptun.threats.items()) if t]
         names = (self.home.track_region_name,) if self.home else ()
         picture = tracks.build(parsed, self.config.home, self.config.map_radius_km, self.config.watch_radius_km,
                                now, self.home.oblast_key if self.home else None, names)

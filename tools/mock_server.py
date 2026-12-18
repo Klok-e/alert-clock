@@ -122,9 +122,15 @@ MOTION_TRACK["trail"] = []
 for i in range(11):
     lat, lon = destination(*HOME, 300 + i * 6, 22 - i * 1.2)
     MOTION_TRACK["trail"].append({"lat": lat, "lon": lon, "t": iso(OBSERVED_UNIX - (10 - i) * 60)})
-STATIONARY_TRACK = track("no-speed", "uav", 0, 10, heading=90, quality="approx", uncertainty=6)
-STATIONARY_TRACK.pop("velocity")
+STATIONARY_TRACK = track("no-heading", "uav", 0, 10, quality="approx", uncertainty=6)
 STATIONARY_TRACK["trail"] = [MOTION_TRACK["trail"][0], MOTION_TRACK["trail"][6]]
+# The live feed's usual shape: a guessed heading, no velocity, often no confirmedAt.
+GUESSED_TRACK = track("guessed", "uav", 0, 10, heading=90, quality="approx", uncertainty=6)
+for key in ("velocity", "confirmedAt", "trail"):
+    GUESSED_TRACK.pop(key)
+GUESSED_TRACK.update(destination=True, presumptiveCourse=True)
+REPEATED_TRACK = {**GUESSED_TRACK, "confirmedAt": iso(OBSERVED_UNIX + 90), "updatedAt": iso(OBSERVED_UNIX + 90),
+                  "sourceCount": 3}
 
 ICON_KINDS = ("uav", "fpv", "recon", "missile", "ballistic", "kab", "mig31k", "unknown")
 
@@ -159,7 +165,9 @@ PHASES = {
     "icons_edges": {"threats": icon_grid(edges=True), "alerts": QUIET_ALERTS},
     "motion_paths": {"threats": [MOTION_TRACK],
                      "alerts": {"raions": [], "oblasts": [KYIV_CITY("red")]}},
-    "missing_speed": {"threats": [STATIONARY_TRACK], "alerts": QUIET_ALERTS},
+    "missing_heading": {"threats": [STATIONARY_TRACK], "alerts": QUIET_ALERTS},
+    "guessed_course": {"threats": [GUESSED_TRACK], "alerts": QUIET_ALERTS},
+    "guessed_repeated": {"threats": [REPEATED_TRACK], "alerts": QUIET_ALERTS},
     "quiet": {"threats": far_tracks(12), "alerts": QUIET_ALERTS},
     "drones_near": {"threats": far_tracks(12) + NEAR_DRONES,
                     "alerts": {"raions": [], "oblasts": [FAR_ALERT, KYIV_CITY("yellow")]}},

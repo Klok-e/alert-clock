@@ -46,20 +46,36 @@ def test_near_list_survives_the_wire():
     assert decoded.near == [(0xBEEF, 4), (1, 0)]
 
 
-def test_motion_requires_active_confirmed_velocity_and_never_uses_updated_at():
-    mutations = (
-        lambda raw: raw.update(status="stale"),
-        lambda raw: raw.update(confirmedAt=None),
-        lambda raw: raw.pop("velocity"),
-        lambda raw: raw["velocity"].pop("bearingDeg"),
-        lambda raw: raw["velocity"].pop("speedKmh"),
-    )
-    for mutate in mutations:
-        raw = mock_server.track("motion", "uav", 0, 2, heading=90, speed=120)
-        mutate(raw)
-        raw["updatedAt"] = mock_server.iso(mock_server.OBSERVED_UNIX - 3600)
-        parsed = tracks.parse_track(raw)
-        assert tracks.predicted(parsed, mock_server.OBSERVED_UNIX + 300) == (parsed.lat, parsed.lon)
+def moved_km(raw, seconds):
+    parsed = tracks.parse_track(raw)
+    return geo.distance_km((parsed.lat, parsed.lon), tracks.predicted(parsed, mock_server.OBSERVED_UNIX + seconds))
+
+
+def without_velocity(kind="uav", **changes):
+    raw = mock_server.track("motion", kind, 0, 2, heading=90)
+    raw.pop("velocity")
+    raw.update(changes)
+    return raw
+
+
+def test_tracks_without_an_active_status_a_heading_or_a_time_stay_still():
+    for changes in ({"status": "stale"}, {"heading": None}, {"confirmedAt": None, "updatedAt": None}):
+        assert moved_km(without_velocity(**changes), 120) == 0
+    for changes in ({}, {"confirmedAt": None}, {"velocity": {"speedKmh": 0}}):  # a reported speed of 0
+        assert moved_km({**mock_server.track("motion", "uav", 0, 2, heading=90, speed=0), **changes}, 120) == 0
+
+
+def test_a_malformed_type_counts_as_unknown():
+    for kind in (["uav"], {}, None):
+        assert tracks.parse_track(without_velocity(type=kind)).kind == wire.KIND_UNKNOWN
+
+
+def test_a_heading_without_velocity_moves_at_the_typical_speed_of_its_type():
+    # NEPTUN's public feed sends no velocity; guessed headings (presumptiveCourse) often lack confirmedAt.
+    for kind, km in {"uav": 2.5, "recon": 2, "fpv": 1, "missile": 400 / 60, "unknown": 80 / 60,
+                     "ballistic": 0, "kab": 0, "mig31k": 0}.items():
+        assert abs(moved_km(without_velocity(kind), 60) - km) < 0.01
+    assert abs(moved_km(without_velocity(confirmedAt=None, presumptiveCourse=True), 60) - 2.5) < 0.01
 
 
 def test_kind_specific_motion_caps_limit_time_and_distance():
